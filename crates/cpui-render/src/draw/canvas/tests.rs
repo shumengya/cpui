@@ -400,6 +400,53 @@ fn rounded_rect_spans_match_pixel_by_pixel() {
 }
 
 #[test]
+fn bitmap_rows_match_blending_each_pixel() {
+    // Rows: opaque, clear, translucent, opaque with holes, opaque between clear ends.
+    let (w, h) = (37, 5);
+    let alpha = |x: usize, y: usize| match y {
+        0 => 255,
+        1 => 0,
+        2 => 128,
+        3 => [255, 255, 0, 0, 77][(x / 5) % 5],
+        _ => [0, 0, 0, 128, 255][x.min(w - 1 - x).min(4)],
+    };
+    let mut data = Vec::new();
+    for y in 0..h {
+        for x in 0..w {
+            data.extend([
+                (x * 7) as u8,
+                (y * 60) as u8,
+                (x * 3 + y) as u8,
+                alpha(x, y),
+            ]);
+        }
+    }
+    let background = 0xff20_4060;
+    let area = IRect::new(2, 1, w as i32, h as i32);
+    for opacity in [255, 128] {
+        let mut px = vec![background; 48 * 8];
+        canvas(&mut px, 48, 8).rgba(area, &data, opacity, ALL);
+        // The same size takes the unscaled path.
+        let mut scaled = vec![background; 48 * 8];
+        canvas(&mut scaled, 48, 8).rgba_scaled(area, (w, h), &data, opacity, ALL);
+        assert_eq!(px, scaled);
+        for y in 0..8 {
+            for x in 0..48 {
+                let inside = (2..2 + w).contains(&x) && (1..1 + h).contains(&y);
+                let want = if inside {
+                    let at = ((y - 1) * w + (x - 2)) * 4;
+                    let [r, g, b, a] = [0, 1, 2, 3].map(|k| u32::from(data[at + k]));
+                    blend(background, (a << 24) | (r << 16) | (g << 8) | b, opacity)
+                } else {
+                    background
+                };
+                assert_eq!(px[y * 48 + x], want, "({x}, {y}) at opacity {opacity}");
+            }
+        }
+    }
+}
+
+#[test]
 fn coverage_is_clipped_against_its_own_origin() {
     let mut px = vec![0xff00_0000u32; 4 * 4];
     let data = [255, 0, 0, 255];

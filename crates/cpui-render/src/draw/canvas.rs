@@ -164,6 +164,31 @@ fn div255(x: u32) -> u32 {
     (x + 128 + ((x + 128) >> 8)) >> 8
 }
 
+/// Returns the canvas pixel (`0xAARRGGBB`) of a non-premultiplied RGBA pixel.
+#[inline(always)]
+fn texel(rgba: [u8; 4]) -> u32 {
+    let [r, g, b, a] = rgba.map(u32::from);
+    (a << 24) | (r << 16) | (g << 8) | b
+}
+
+/// Returns the range of `texels` from the first to past the last opaque pixel when all of it is
+/// opaque, and an empty range when it has a hole.
+fn opaque_run(texels: &[[u8; 4]]) -> (usize, usize) {
+    let opaque = |rgba: &&[u8; 4]| rgba[3] == 0xff;
+    let from = texels.iter().take_while(|rgba| !opaque(rgba)).count();
+    let clear = texels[from..].iter().rev().take_while(|rgba| !opaque(rgba)).count();
+    let to = texels.len() - clear;
+    // Read as little-endian words the alpha is the top byte; this fold compiles to vector code.
+    let all = texels[from..to]
+        .iter()
+        .fold(u32::MAX, |all, rgba| all & u32::from_le_bytes(*rgba));
+    if all >> 24 == 0xff {
+        (from, to)
+    } else {
+        (0, 0)
+    }
+}
+
 /// Blends the non-premultiplied `src` over `dst` with coverage `cov` (0–255); opaque result.
 #[inline(always)]
 fn blend(dst: u32, src: u32, cov: u32) -> u32 {
@@ -906,12 +931,22 @@ impl Canvas<'_> {
 
         for y in v.y0..v.y1 {
             let src = ((y - area.y0) as usize * w + (v.x0 - area.x0) as usize) * 4;
-
-            for (p, rgba) in
-                self.row(y, v).iter_mut().zip(data[src..src + cols * 4].as_chunks::<4>().0)
-            {
-                let [r, g, b, a] = rgba.map(u32::from);
-                *p = blend(*p, (a << 24) | (r << 16) | (g << 8) | b, opacity);
+            let texels = data[src..src + cols * 4].as_chunks::<4>().0;
+            // Most of an icon or a photo is opaque: that run is written without reading the
+            // canvas, and only the soft or clear ends of the row are blended.
+            let (from, to) = if opacity == 255 {
+                opaque_run(texels)
+            } else {
+                (0, 0)
+            };
+            let (head, rest) = self.row(y, v).split_at_mut(from);
+            let (run, tail) = rest.split_at_mut(to - from);
+            for (p, rgba) in run.iter_mut().zip(&texels[from..to]) {
+                *p = texel(*rgba);
+            }
+            let head = head.iter_mut().zip(&texels[..from]);
+            for (p, rgba) in head.chain(tail.iter_mut().zip(&texels[to..])) {
+                *p = blend(*p, texel(*rgba), opacity);
             }
         }
     }
@@ -936,6 +971,9 @@ impl Canvas<'_> {
             return;
         }
         let (w, h) = (area.width(), area.height());
+        if (w, h) == (width, height) {
+            return self.rgba(area, data, opacity, clip);
+        }
         // 32-bit fraction fixed point. The step must round up, or pixels on a source boundary
         // take the previous pixel, unlike the vertical integer division.
         let step = ((width as u64) << 32).div_ceil(w as u64);

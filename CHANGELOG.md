@@ -22,6 +22,7 @@ All notable changes to CPUI are recorded here. The format follows [Keep a Change
 
 ### Changed
 
+- On Android, frames are drawn in the window's own buffer instead of one that is allocated for each frame and then copied over, and a frame that changes nothing is not presented again. On a 120 Hz phone at 1440 × 3200, scrolling the gallery by finger or by a fling shows 120 frames a second, where the copy left a fling at about 95; an idle window presents no frames and uses no processor time.
 - On Android, a list glides after a touch drag as the platform's own lists do. The distance and the duration of a fling follow Android's scroller instead of the constant deceleration of iOS, under which an ordinary flick glided on for almost twice as long, creeping to a stop, and the fastest one went about half as far.
 - Images that are mostly opaque, such as icons and photos, draw faster at their own size: the opaque run of each row is copied, and only its soft or clear ends are blended. A frame with 48 icons of 128 pixels takes about 0.65 ms instead of 1.7 ms.
 - Setting the same window title again, as a frame may, no longer allocates or sets it on the window again. (#77)

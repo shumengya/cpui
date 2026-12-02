@@ -26,8 +26,13 @@ memmap2.workspace = true
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
-[target.'cfg(not(any(target_vendor = "apple", target_arch = "wasm32")))'.dependencies]
+[target.'cfg(not(any(target_vendor = "apple", target_arch = "wasm32", target_os = "android")))'.dependencies]
 softbuffer.workspace = true
+
+# Draws into the window's own buffer: softbuffer allocates one to draw into and copies it over,
+# which at a phone's resolution costs more than drawing the frame.
+[target.'cfg(target_os = "android")'.dependencies]
+ndk.workspace = true
 
 # Queries fonts through libfontconfig, loaded with `dlopen`: systems without it still start
 # (scanning font directories), and building needs no headers. `yeslogic-fontconfig-sys` covers

@@ -400,6 +400,15 @@ fn rounded_rect_spans_match_pixel_by_pixel() {
 }
 
 #[test]
+fn swapping_red_and_blue_gives_the_bytes_of_an_rgba_buffer() {
+    let mut px = [0xff11_2233, 0x8040_5060, 0x0000_00ff];
+    swap_red_blue(&mut px);
+    assert_eq!(px[0].to_le_bytes(), [0x11, 0x22, 0x33, 0xff]);
+    assert_eq!(px[1].to_le_bytes(), [0x40, 0x50, 0x60, 0x80]);
+    assert_eq!(px[2].to_le_bytes(), [0x00, 0x00, 0xff, 0x00]);
+}
+
+#[test]
 fn bitmap_rows_match_blending_each_pixel() {
     // Rows: opaque, clear, translucent, opaque with holes, opaque between clear ends.
     let (w, h) = (37, 5);

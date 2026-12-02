@@ -114,6 +114,9 @@ pub(super) struct View {
     pub(super) shown: bool,
     /// Continuous drawing requested.
     pub(super) animating: bool,
+    /// The last frame changed what the window shows, so it was presented.
+    #[cfg(target_os = "android")]
+    presented: bool,
     pub(super) wake: Option<Instant>,
     pub(super) last_frame: Instant,
     /// IME state last sent to the window.
@@ -193,6 +196,8 @@ impl View {
             modifiers: ModifiersState::empty(),
             shown: false,
             animating: false,
+            #[cfg(target_os = "android")]
+            presented: false,
             wake: None,
             last_frame: Instant::now(),
             ime: None,
@@ -399,6 +404,10 @@ impl View {
         }
         self.sync_ime(&output, lifted, trace);
         self.animating = output.repaint || !output.drawn || lifted;
+        #[cfg(target_os = "android")]
+        {
+            self.presented = output.damaged > 0.0;
+        }
         if let Some(text) = &output.clipboard {
             platform::set_clipboard_text(text);
             if trace {
@@ -846,9 +855,10 @@ impl View {
         // Android reports no refresh rate, and a timer started when a frame ends drifts against
         // the display: at 120 Hz a fling drew a frame in every fourth refresh. Ask for the next
         // frame at once instead. This does not spin: taking the next window buffer waits until
-        // the display has shown one.
+        // the display has shown one. A frame that changed nothing took no buffer, so after one
+        // the timer below paces the next.
         #[cfg(target_os = "android")]
-        if self.animating {
+        if self.animating && self.presented {
             self.redraw();
             return wake;
         }

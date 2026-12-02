@@ -164,6 +164,15 @@ fn div255(x: u32) -> u32 {
     (x + 128 + ((x + 128) >> 8)) >> 8
 }
 
+/// Swaps red and blue in `px`: canvas pixels (`0xAARRGGBB`) become the bytes red, green, blue,
+/// alpha of an Android window buffer.
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn swap_red_blue(px: &mut [u32]) {
+    for p in px {
+        *p = (*p & 0xff00_ff00) | ((*p & 0xff) << 16) | ((*p >> 16) & 0xff);
+    }
+}
+
 /// Returns the canvas pixel (`0xAARRGGBB`) of a non-premultiplied RGBA pixel.
 #[inline(always)]
 fn texel(rgba: [u8; 4]) -> u32 {

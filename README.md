@@ -53,6 +53,47 @@ Each is described in the [changelog](CHANGELOG.md). The code keeps upstream's [l
 - **Chained styling.** Layout and appearance are set with chained methods such as `.p(24).gap(12)`. A theme is a set of named colors and sizes, with light and dark variants and five gray scales.
 - **40+ UI widgets**, including sortable tables with multiple selection, trees, virtual lists, searchable selects, date and color pickers, dialogs, sheets, menus and toasts.
 
+## Strengths, limits and where it fits
+
+An assessment from building an Android launcher on CPUI and running it on a phone, beside what upstream measures on the desktop. Figures marked *phone* were measured with this fork on a Redmi K60 Pro (Android 14, 1440×3200, 120 Hz); the others are upstream's, on an Apple M4 Pro, from [Performance](docs/performance.md).
+
+### Strengths
+
+- **Small, and quick to start.** The `hello` example is a 2 MB executable whose window opens within 100 ms. The launcher is a 2.8 MB package, and uses 52 to 58 MB with the icons of 123 applications kept in memory at full resolution *(phone)*.
+- **Idle costs nothing.** A window that does not change draws no frame and uses no processor time: 0 frames and 0 ms in three idle seconds *(phone)*.
+- **Fast where little changes.** Only what changed is redrawn. Hovering a button takes 0.015 ms and a full 800×600 frame 0.1 ms.
+- **Keeps up with a 120 Hz phone.** A scrolling frame that redraws all 4.6 million pixels takes about 5 ms from start to post, and flings and drags show 120 frames a second *(phone)*.
+- **No GPU.** There are no shaders to compile and no driver to depend on, the pixels are the same on every machine, and it runs in a virtual machine or over a remote desktop.
+- **A simple model.** The interface is a function of the application's state, and a widget returns its result where it is declared. There is no second copy of the state to keep in step.
+- **Testable without a window.** An application runs offscreen frame by frame, and a test clicks through it and reads its pixels and its accessibility tree. The launcher's tests open a drawer, drag an icon into a group and check that the background is translucent.
+- **A code base you can change.** It is small and reads straight through. What this fork adds for Android, a presenter, frame pacing, the fling curve and the safe area, was written and measured within days.
+
+### Limits
+
+- **Every pixel is drawn by the processor.** The cost of a frame grows with the resolution and with how much changes. The 5 ms scrolling frame above leaves little of the 8.3 ms a 120 Hz display gives; a heavier screen or a slower phone will miss frames. On the desktop, scrolling a list at 6K takes 0.5 ms on an M4 Pro and about 4.3 ms on the older PC this fork is developed on.
+- **No GPU effects.** There is no blur other than shadows and no gradients yet, and video or 3D would have to be embedded as layers, which is planned and not there. Large areas that animate all the time are the wrong load for it.
+- **Some shapes are costly.** A rounded outline is computed pixel by pixel: a screen of rounded group frames cost 9 ms a frame on the phone until the launcher drew them from four bars and four small corner images.
+- **On Android a changed frame is redrawn whole.** What the window's buffer held is not known there, so the partial redraw of the desktop does not apply.
+- **Phones are young ground.** Upstream calls iOS and Android experimental. This fork has run on one Android phone, and not on iOS. Touch follows one finger: there are no pinch or other multi-finger gestures. On Android a file dialog has no result yet, and the accessibility tree did not reach `uiautomator` on the test phone.
+- **Immediate mode asks for discipline.** The interface may be declared up to three times a frame, so side effects are recorded while declaring and applied after; a widget's position is the one of the last frame; long content has to go through the list, tree or table, which build only what is in view; and a custom-drawn area needs a revision, or it is redrawn every frame.
+- **Young and moving.** It is at 0.1: interfaces still change from one release to the next, there are few widgets from others, and desktop integrations such as system menus, a tray icon and global shortcuts are not there. This fork also differs from upstream, so taking its later work costs a merge.
+
+### Where it fits
+
+It fits:
+
+- **Tools whose screens are mostly still**: settings panels, launchers, file managers, log viewers, dashboards and editors, such as [Winc](https://github.com/DEEIX-AI/Winc), which the renderer comes from.
+- **Applications that must open at once and stay small**: tight memory or package budgets, machines without a usable GPU, kiosks, virtual machines and remote desktops.
+- **Interfaces of lists, tables and trees**, where 100,000 rows cost what 100 do.
+- **Small single-purpose Android applications**, where a 3 MB package and tens of megabytes of memory matter and the target phones can be tested.
+
+It does not fit:
+
+- **Games, video, maps and 3D**, or anything that animates large areas all the time or needs blur and gradients.
+- **Content-rich phone applications** that need multi-finger gestures, the platform's accessibility, rich media or a wide range of devices today.
+- **Web content**: there is no web view.
+- **A team that needs a settled interface now.**
+
 ## Quick start
 
 ```toml

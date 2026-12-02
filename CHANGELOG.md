@@ -30,6 +30,7 @@ All notable changes to CPUI are recorded here. The format follows [Keep a Change
 
 ### Fixed
 
+- On phones, dialogs, sheets, drawers, menus and other popups stay inside the safe area. They were placed in the whole window: a sheet's title lay under the status bar and its last row under the navigation bar, a dialog was centered in the window rather than in what the keyboard leaves of it, and a menu opened downward under the keyboard. A drawer still reaches the bottom of the window, and ends its content above the inset.
 - A disabled widget whose only accessible description comes from its `aria_*` settings is reported to assistive technology as disabled. (#70)
 - Several requests from assistive technology before the same frame each apply to their own control, in the order they arrived, instead of one replacing another or stepping the wrong slider. (#61)
 - Keys and text that arrive before the same frame take effect in the order they were typed, so Backspace no longer removes a later character, text typed after Tab goes to the next field, and text typed after Enter follows what Enter did. (#53)

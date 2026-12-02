@@ -148,6 +148,20 @@ enum Axis {
 }
 
 impl Tree {
+    /// Returns the window without its insets: the root's rectangle inside its padding.
+    fn safe_area(&self) -> Rect {
+        let Some(root) = self.nodes.first() else {
+            return Rect::default();
+        };
+        let (rect, pad) = (root.rect, root.style.padding);
+        Rect::new(
+            rect.x + pad.left,
+            rect.y + pad.top,
+            (rect.w - pad.left - pad.right).max(0.0),
+            (rect.h - pad.top - pad.bottom).max(0.0),
+        )
+    }
+
     pub(crate) fn clear(&mut self) {
         self.nodes.clear();
         self.open.clear();
@@ -424,7 +438,7 @@ impl Tree {
 
             // Size the unweighted children and total their lengths and weights.
             let (mut fixed, mut weight, mut count) = (0.0f32, 0.0f32, 0u32);
-            let window = get(self.nodes[0].rect, axis);
+            let (window, safe) = (get(self.nodes[0].rect, axis), get(self.safe_area(), axis));
             let mut child = node.first;
             while child != NONE {
                 let c = &mut self.nodes[child as usize];
@@ -433,11 +447,11 @@ impl Tree {
                     continue;
                 }
                 if let Some(place) = c.float {
-                    // Floats fit content up to the window width; filling ones take the window.
+                    // Floats fit content up to the safe width; filling ones take the window.
                     let size = match place {
                         Place::Fill => window,
                         _ if axis == Axis::X && c.shrink => {
-                            get(c.rect, axis).min(window - 2.0 * FLOAT_GAP).max(c.min_w)
+                            get(c.rect, axis).min(safe - 2.0 * FLOAT_GAP).max(c.min_w)
                         }
                         _ => get(c.rect, axis),
                     };
@@ -733,7 +747,7 @@ impl Tree {
         let (style, rect) = (node.style, node.rect);
         let x0 = rect.x + style.padding.left;
         let inner = (rect.w - style.padding.left - style.padding.right).max(0.0);
-        let window = self.nodes[0].rect;
+        let window = (self.nodes[0].rect, self.safe_area());
         let (gap_x, gap_y) = style.gaps();
         let mut y = rect.y + style.padding.top;
         let mut widest = 0.0f32;
@@ -782,7 +796,7 @@ impl Tree {
             let inner_w = (rect.w - style.padding.left - style.padding.right).max(0.0);
             let inner_h = (rect.h - style.padding.top - style.padding.bottom).max(0.0);
             let Some(main) = main_axis(style.direction) else {
-                let window = self.nodes[0].rect;
+                let window = (self.nodes[0].rect, self.safe_area());
                 let mut child = node.first;
                 while child != NONE {
                     let c = &mut self.nodes[child as usize];
@@ -843,7 +857,7 @@ impl Tree {
                 }
             }
 
-            let window = self.nodes[0].rect;
+            let window = (self.nodes[0].rect, self.safe_area());
             let mut child = self.nodes[i].first;
             while child != NONE {
                 let c = &mut self.nodes[child as usize];
@@ -879,9 +893,17 @@ impl Tree {
     }
 }
 
-/// Float origin kept inside the window, then moved by `(dx, dy)`; only the size of `rect` is
-/// used.
-fn float_origin(place: Place, rect: Rect, (dx, dy): (f32, f32), window: Rect) -> (f32, f32) {
+/// Float origin, then moved by `(dx, dy)`; only the size of `rect` is used.
+///
+/// A float that fills the window or lies against an edge of it is placed in `window`. The others
+/// are kept inside `safe`, the window without its insets: system bars, a notch or the keyboard
+/// would cover them.
+fn float_origin(
+    place: Place,
+    rect: Rect,
+    (dx, dy): (f32, f32),
+    (window, safe): (Rect, Rect),
+) -> (f32, f32) {
     let (w, h) = (rect.w, rect.h);
     let (x, y) = match place {
         Place::Fill => return (window.x + dx, window.y + dy),
@@ -894,23 +916,20 @@ fn float_origin(place: Place, rect: Rect, (dx, dy): (f32, f32), window: Rect) ->
             return (x + dx, y + dy);
         }
         Place::At(x, y) => (x, y),
-        Place::Center => (
-            window.x + (window.w - w) / 2.0,
-            window.y + (window.h - h) / 2.0,
-        ),
-        Place::Below(anchor) => beside(anchor, Side::Bottom, Align::Start, (w, h), window),
+        Place::Center => (safe.x + (safe.w - w) / 2.0, safe.y + (safe.h - h) / 2.0),
+        Place::Below(anchor) => beside(anchor, Side::Bottom, Align::Start, (w, h), safe),
         Place::Anchored {
             anchor,
             side,
             align,
-        } => beside(anchor, side, align, (w, h), window),
+        } => beside(anchor, side, align, (w, h), safe),
     };
     let clamp = |v: f32, len: f32, start: f32, size: f32| {
         v.min(start + size - FLOAT_GAP - len).max(start + FLOAT_GAP)
     };
     (
-        clamp(x, w, window.x, window.w) + dx,
-        clamp(y, h, window.y, window.h) + dy,
+        clamp(x, w, safe.x, safe.w) + dx,
+        clamp(y, h, safe.y, safe.h) + dy,
     )
 }
 

@@ -495,11 +495,11 @@ impl<'a> Ui<'a> {
         self.ctx.fade(id, 0, open, REVEAL)
     }
 
-    /// The panel of a dialog `width` wide: in the middle of the window, fading and rising in
-    /// with `shown`.
+    /// The panel of a dialog `width` wide: in the middle of the window's safe area, fading and
+    /// rising in with `shown`.
     fn dialog_panel(&self, width: f32, shown: f32) -> (Place, Style, Option<f32>) {
         let t = self.ctx.theme;
-        let (window, _) = self.renderer.logical_size();
+        let (window, _) = self.safe_size();
         let width = width.min(window - 2.0 * DIALOG_MARGIN).max(0.0);
         let style = self.panel_style(t.spacing * 2.5).w(width).gap(t.spacing * 2.0);
         let style = style.shadow(40, 16, self.modal_shadow());
@@ -517,24 +517,34 @@ impl<'a> Ui<'a> {
     /// with `shown`.
     fn sheet_panel(&self, side: Side, size: f32, shown: f32) -> (Place, Style, Option<f32>) {
         let t = self.ctx.theme;
-        let (width, height) = self.renderer.logical_size();
+        let (width, height) = self.safe_size();
+        let insets = self.ctx.insets;
         let away = 1.0 - shown;
         let style = self.panel_style(t.spacing * 2.5).gap(t.spacing * 2.0);
         let style = style.shadow(40, 8, self.modal_shadow()).opacity(shown.min(1.0));
-        // A card floating a little off the edges, which slides in from beyond its own.
+        // A card floating a little off the edges of the safe area, which slides in from beyond
+        // its own edge of the window.
         let gap = SHEET_GAP;
+        // From its edge of the window: at rest `rest` inside it, away wholly beyond it.
+        let slide = |size: f32, rest: f32| rest - away * (size + rest);
         let style = match side {
             Side::Left | Side::Right => {
                 let size = size.min(width - SHEET_MARGIN).max(0.0);
-                let x = gap - away * (size + gap);
-                let x = if side == Side::Left { x } else { -x };
-                style.w(size).h((height - 2.0 * gap).max(0.0)).offset(x, gap)
+                let x = match side {
+                    Side::Left => slide(size, insets.left + gap),
+                    _ => -slide(size, insets.right + gap),
+                };
+                let h = (height - 2.0 * gap).max(0.0);
+                style.w(size).h(h).offset(x, insets.top + gap)
             }
             Side::Top | Side::Bottom => {
                 let size = size.min(height - SHEET_MARGIN).max(0.0);
-                let y = gap - away * (size + gap);
-                let y = if side == Side::Top { y } else { -y };
-                style.w((width - 2.0 * gap).max(0.0)).h(size).offset(gap, y)
+                let y = match side {
+                    Side::Top => slide(size, insets.top + gap),
+                    _ => -slide(size, insets.bottom + gap),
+                };
+                let w = (width - 2.0 * gap).max(0.0);
+                style.w(w).h(size).offset(insets.left + gap, y)
             }
         };
         // A column of its own height, not a scrolling one: a spacer in it reaches the bottom.
@@ -1192,8 +1202,11 @@ impl<'a> Drawer<'_, 'a> {
         // is far enough down, or else goes back up.
         let held = ui.respond(grip);
         let mut drag = ui.local((self.id, "drag"), Drag::default);
+        // The drawer reaches the bottom of the window; its content ends above the bottom inset,
+        // such as a navigation bar or the keyboard.
+        let insets = ui.ctx.insets;
         if let Some(content) = ui.ctx.full_rect_of(body).filter(|r| r.h > 0.0) {
-            drag.height = content.h + DRAWER_GRIP + pad;
+            drag.height = content.h + DRAWER_GRIP + pad + insets.bottom;
         }
         let height = drag.height;
         let pointer = ui.ctx.input.pointer.map(|(_, y)| y);
@@ -1235,13 +1248,14 @@ impl<'a> Drawer<'_, 'a> {
         let style = Style::column()
             .w(window)
             .items_center()
-            .pb(pad + under)
+            .pb(pad + under + insets.bottom)
             .bg(t.surface)
             .border(1, t.border)
             .rounded(t.radius_lg * 1.5)
             .shadow(24, -4, t.shadow)
             .offset(0, under + away);
-        let width = self.width.min(window - 2.0 * pad).max(0.0);
+        let safe = window - insets.left - insets.right;
+        let width = self.width.min(safe - 2.0 * pad).max(0.0);
         let (title, description) = (self.title, self.description);
         // The scrim clears as the drawer is dragged away.
         let dim = shown * (1.0 - (drag.down / height.max(1.0)).min(1.0));

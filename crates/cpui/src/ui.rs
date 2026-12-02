@@ -810,8 +810,19 @@ impl<'a> Ui<'a> {
         (result, id, node)
     }
 
-    /// A floating panel with a scrolling body, at least `margin` from the window's top and bottom.
-    /// Padding goes inside the scroll area, whose clip would otherwise cut focus rings.
+    /// Returns the size of the window without its insets, in logical pixels.
+    pub(crate) fn safe_size(&self) -> (f32, f32) {
+        let (width, height) = self.renderer.logical_size();
+        let insets = self.ctx.insets;
+        (
+            (width - insets.left - insets.right).max(0.0),
+            (height - insets.top - insets.bottom).max(0.0),
+        )
+    }
+
+    /// A floating panel with a scrolling body, at least `margin` from the top and bottom of the
+    /// window's safe area. Padding goes inside the scroll area, whose clip would otherwise cut
+    /// focus rings.
     pub(crate) fn panel_layer<R>(
         &mut self,
         place: Place,
@@ -819,7 +830,7 @@ impl<'a> Ui<'a> {
         margin: f32,
         f: impl FnOnce(&mut Ui<'a>) -> R,
     ) -> (R, Id, u32) {
-        let (_, window) = self.renderer.logical_size();
+        let (_, window) = self.safe_size();
         let border = style.border.map_or(0.0, |(width, _)| width);
         let body = Style::column()
             .w_fill()

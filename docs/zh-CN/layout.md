@@ -267,9 +267,9 @@ fn suggestions(ui: &mut Ui<'_>, items: &[&str]) {
 }
 ```
 
-行数多且行高相同时，使用 `ui.list(行数).row_height(行高).show(|ui, row| …)`，它只构建可见的行。带表头的数据使用 `ui.table`，其表体同样只构建可见的行。
+行数多且行高相同时，使用 `ui.list(行数).row_height(行高).show(|ui, row| …)`，它只构建可见的行；各行高度不同时用 `row_heights` 给出每一行的高度。带表头的数据使用 `ui.table`，其表体同样只构建可见的行。
 
-需要从代码里滚动时，`ui.scroll_into_view(&response)` 把一个控件滚进可见区域，不改变焦点；`ui.scroll_to_row(&list, row)` 让列表显示指定的行，即使那一行离当前位置很远、还没有构建。两者都只滚动到刚好可见，并在当帧生效。
+需要从代码里滚动时，`ui.scroll_into_view(&response)` 把一个控件滚进可见区域，不改变焦点；`ui.scroll_to_row(&list, row)` 让列表显示指定的行，`ui.scroll_row_to_top(&list, row)` 把它放到列表顶部，即使那一行离当前位置很远、还没有构建。两者都只滚动到刚好可见，并在当帧生效。
 
 聊天记录或日志的最新内容在末尾。在滚动区或列表上加 `.stick_to_end()`，它在末尾时就保持在末尾：末尾新增的内容始终可见；用户往回翻阅时停止跟随，翻回末尾后继续跟随。`ui.is_scrolled_to_end(&area)` 返回末尾是否可见，`ui.scroll_to_end(&area)` 滚动到末尾，例如做一个跳到最新内容的按钮。
 

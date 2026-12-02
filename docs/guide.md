@@ -309,6 +309,11 @@ fn log(ui: &mut Ui<'_>, lines: &[String]) {
 }
 ```
 
+Rows of different heights, such as a heading above each group, take one height each with
+`row_heights`. `ui.scroll_row_to_top(&list, row)` puts a row at the top, for a jump to a section
+from an index, and `ui.scroll_to_row(&list, row)` scrolls only as far as shows it. `scroll_by`
+scrolls by a distance, for scrolling while an item is dragged near an edge.
+
 ## 7. Popups
 
 The framework, not the app, tracks whether a popup is open, so the closure that declares a

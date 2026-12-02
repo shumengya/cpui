@@ -778,7 +778,8 @@ impl<'u, 'a> Table<'u, 'a> {
             }
             ui.separator();
             let list = Style::column().fill();
-            ui.virtual_list(rows, row_height, list, false, |ui, index| {
+            let rows = super::list::Rows::equal(rows, row_height);
+            ui.virtual_list(rows, list, false, |ui, index| {
                 let id = ui.next_id(Kind::Row);
                 let hit = ui.respond(id);
                 if hit.clicked {

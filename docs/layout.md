@@ -315,11 +315,12 @@ fn suggestions(ui: &mut Ui<'_>, items: &[&str]) {
 ```
 
 For many rows of equal height, use `ui.list(rows).row_height(h).show(|ui, row| …)`, which
-builds only the visible rows. For data with a header, use `ui.table`; its body also builds only
-the visible rows.
+builds only the visible rows; `row_heights` gives each row a height of its own. For data with a
+header, use `ui.table`; its body also builds only the visible rows.
 
 To scroll from code, `ui.scroll_into_view(&response)` shows a widget without focusing it, and
-`ui.scroll_to_row(&list, row)` shows a row of a list, even one far from the view that is not
+`ui.scroll_to_row(&list, row)` shows a row of a list, or `ui.scroll_row_to_top(&list, row)` puts
+it at the top, even one far from the view that is not
 built yet. Both scroll just enough and take effect in the same frame.
 
 A chat or a log reads from the newest line at the end. `.stick_to_end()` on a scroll area or a

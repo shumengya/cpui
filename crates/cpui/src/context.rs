@@ -369,8 +369,9 @@ pub struct Context {
     pub(crate) reveal_focus: bool,
     /// A widget to scroll into view after layout, with `Ui::scroll_into_view`.
     pub(crate) reveal: Option<Id>,
-    /// Rows to scroll lists to when they are next declared, with `Ui::scroll_to_row`.
-    pub(crate) row_requests: Vec<(Id, usize)>,
+    /// Rows to scroll lists to when they are next declared: just into view with
+    /// `Ui::scroll_to_row`, or to the top, when the flag is set, with `Ui::scroll_row_to_top`.
+    pub(crate) row_requests: Vec<(Id, usize, bool)>,
     /// Focus came from the keyboard: show the focus ring.
     pub(crate) focus_visible: bool,
     /// Widget just focused with Tab; an input selects all.
@@ -444,6 +445,8 @@ pub struct Context {
     dt: f32,
     /// Seconds since the previous frame, in every pass.
     frame_dt: f32,
+    /// Whether this is a later pass of the frame: what applies once a frame was already applied.
+    pub(crate) resumed: bool,
 }
 
 impl Context {
@@ -594,6 +597,7 @@ impl Context {
             epoch: Instant::now(),
             dt: 0.0,
             frame_dt: 0.0,
+            resumed: false,
         }
     }
 
@@ -732,6 +736,11 @@ impl Context {
         ime_area
     }
 
+    /// Stops the fling of the scroll area `id`, which the application has scrolled.
+    pub(crate) fn stop_fling(&mut self, id: Id) {
+        self.inertia.stop(id);
+    }
+
     fn unsettled(&self) -> bool {
         self.settle || self.relayout || self.hover_changed() || !self.triggering.is_empty()
     }
@@ -746,6 +755,7 @@ impl Context {
         self.hot = hot;
         self.hot_scroll = self.scrollers_under_pointer();
         self.dt = 0.0;
+        self.resumed = true;
         self.wake = None;
         self.cursor = CursorIcon::Default;
         self.clicked = None;
@@ -772,6 +782,7 @@ impl Context {
             now.saturating_duration_since(t).as_secs_f32().min(longest)
         });
         self.frame_dt = self.dt;
+        self.resumed = false;
         self.last_time = Some(now);
         let top = self.topmost(&self.hits);
         let hot = top.map(|(id, _)| id);

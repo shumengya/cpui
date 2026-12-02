@@ -459,6 +459,10 @@ Differences from the desktop:
   `dev.cpui.CpuiActivity`. With the plain `NativeActivity`, key events still arrive, but composed
   text such as pinyin does not.
 - Suggestions and autocorrect on letter keyboards are disabled, as on iOS.
+- A theme whose `background` has an alpha below 1 makes the window translucent: a launcher over
+  the wallpaper, for example. The activity's theme must show what is behind it, such as
+  `@android:style/Theme.DeviceDefault.Wallpaper.NoTitleBar`, and a subclass of `CpuiActivity`
+  must call `getWindow().setFormat(PixelFormat.RGBA_8888)` in `onCreate`.
 - `ui.show_file_dialog` has no result yet.
 
 ### Tools

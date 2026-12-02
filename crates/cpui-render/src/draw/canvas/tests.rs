@@ -96,7 +96,9 @@ fn lerp_matches_per_channel() {
     let values = [0x00u32, 0x01, 0x7f, 0x80, 0xfe, 0xff];
     for &d in &values {
         for &s in &values {
-            let (d, s) = (d << 16 | (255 - d) << 8 | d, s << 16 | s << 8 | (255 - s));
+            // An opaque pixel moves toward a color, whose alpha is not looked at.
+            let d = 0xff00_0000 | d << 16 | (255 - d) << 8 | d;
+            let s = s << 16 | s << 8 | (255 - s);
             for a in 0..=256 {
                 assert_eq!(lerp(d, s, a), per_channel(d, s, a), "{d:x} {s:x} {a}");
             }
@@ -400,6 +402,54 @@ fn rounded_rect_spans_match_pixel_by_pixel() {
 }
 
 #[test]
+fn a_translucent_backdrop_is_premultiplied_and_drawing_on_it_stays_so() {
+    assert_eq!(backdrop(0xff12_3456), 0xff12_3456);
+    // Black at 30% and white at 50%: each channel times the alpha.
+    assert_eq!(backdrop(0x4d00_0000), 0x4d00_0000);
+    assert_eq!(backdrop(0x80ff_ffff), 0x8080_8080);
+    assert_eq!(backdrop(0x00ff_ffff), 0);
+
+    // Half of an opaque color over a half-transparent backdrop is three quarters opaque, and
+    // all of it is opaque.
+    let over = mix(0x8080_8080, 0x00ff_0000, 128);
+    assert_eq!(over >> 24, 0xc0);
+    assert_eq!(mix(0x8080_8080, 0x00ff_0000, 255), 0xffff_0000);
+    // No channel exceeds the alpha, whatever is blended, faded or dimmed over a backdrop.
+    let premultiplied = |p: u32| [16, 8, 0].iter().all(|&shift| (p >> shift) & 0xff <= p >> 24);
+    for backdrop_alpha in [0u32, 1, 77, 128, 254] {
+        let dst = backdrop(backdrop_alpha << 24 | 0x00c0_6020);
+        assert!(premultiplied(dst), "{dst:08x}");
+        for weight in [0, 1, 100, 255] {
+            let p = mix(dst, 0x00ff_80ff, weight);
+            assert!(premultiplied(p), "{dst:08x} mixed by {weight}: {p:08x}");
+            let p = blend(dst, 0x80ff_ffff, weight);
+            assert!(premultiplied(p), "{dst:08x} blended by {weight}: {p:08x}");
+        }
+        for weight in [0, 1, 128, 256] {
+            let p = lerp(dst, 0x00ff_ffff, weight);
+            assert!(premultiplied(p), "{dst:08x} moved by {weight}: {p:08x}");
+        }
+    }
+    // Moving a translucent pixel all the way to a color makes it that color, opaque.
+    assert_eq!(lerp(0x4d00_0000, 0x0012_3456, 256), 0xff12_3456);
+}
+
+#[test]
+fn replacing_writes_the_pixel_without_blending() {
+    let (w, h) = (6, 4);
+    let mut px = vec![0xffff_ffff; w * h];
+    let area = IRect::new(1, 1, 3, 2);
+    canvas(&mut px, w, h).replace(area, 0x4d00_0000, None);
+    for y in 0..h {
+        for x in 0..w {
+            let inside = (1..4).contains(&x) && (1..3).contains(&y);
+            let want = if inside { 0x4d00_0000 } else { 0xffff_ffff };
+            assert_eq!(px[y * w + x], want, "({x}, {y})");
+        }
+    }
+}
+
+#[test]
 fn swapping_red_and_blue_gives_the_bytes_of_an_rgba_buffer() {
     let mut px = [0xff11_2233, 0x8040_5060, 0x0000_00ff];
     swap_red_blue(&mut px);
@@ -474,7 +524,7 @@ fn fill_except_leaves_the_covered_block_alone() {
         x1: 6,
         y1: 4,
     };
-    canvas(&mut px, w, h).fill_except(0x123456, Some(Covered::new(area, 0.0)));
+    canvas(&mut px, w, h).fill_except(0xff12_3456, Some(Covered::new(area, 0.0)));
     for y in 0..h {
         for x in 0..w {
             let inside = (2..6).contains(&x) && (1..4).contains(&y);
@@ -482,9 +532,11 @@ fn fill_except_leaves_the_covered_block_alone() {
             assert_eq!(px[y * w + x], want, "({x}, {y})");
         }
     }
-    // With nothing to skip, same as `fill`.
-    canvas(&mut px, w, h).fill_except(0x123456, None);
+    // With nothing to skip, same as `fill_with`: the pixel as it stands.
+    canvas(&mut px, w, h).fill_except(0xff12_3456, None);
     assert!(px.iter().all(|&p| p == 0xff12_3456));
+    canvas(&mut px, w, h).fill_except(0x4d00_0000, None);
+    assert!(px.iter().all(|&p| p == 0x4d00_0000));
 }
 
 #[test]

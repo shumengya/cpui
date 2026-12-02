@@ -24,7 +24,8 @@ use crate::style::Length;
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Theme {
-    /// Window background.
+    /// Window background. With an alpha below 1 the window is translucent on Android, where
+    /// what is behind it, such as the wallpaper, shows through; elsewhere it stays opaque.
     pub background: Color,
     /// Body text.
     pub foreground: Color,

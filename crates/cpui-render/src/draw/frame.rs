@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use crate::cache::StrokeCache;
 use crate::draw::canvas::{
-    BLEND_COST, Canvas, Covered, IRect, Scratch, Stroke, Tinted, Wall, stroke_area,
+    BLEND_COST, Canvas, Covered, IRect, Scratch, Stroke, Tinted, Wall, backdrop, stroke_area,
 };
 use crate::geometry::pixel;
 use crate::parallel;
@@ -326,9 +326,14 @@ impl Frame<'_> {
         self.flush();
         if !self.based.is_empty() {
             let all = IRect::new(0, 0, self.canvas.width as i32, self.canvas.height as i32);
-            let background = self.background | 0xff00_0000;
-            let tint = self.wall.map(|wall| wall.tinted(Color::hex(background & 0x00ff_ffff)));
-            self.canvas.rect(all, background, all, None, tint);
+            if self.wall.is_none() && self.background >> 24 != 0xff {
+                // Blending a translucent background over what is there would add to it.
+                self.canvas.replace(all, backdrop(self.background), None);
+            } else {
+                let background = self.background | 0xff00_0000;
+                let tint = self.wall.map(|wall| wall.tinted(Color::hex(background & 0x00ff_ffff)));
+                self.canvas.rect(all, background, all, None, tint);
+            }
         }
         for &(rect, color) in rects {
             self.surface(rect, color);

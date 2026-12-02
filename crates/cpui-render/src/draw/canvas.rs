@@ -217,6 +217,9 @@ fn blend(dst: u32, src: u32, cov: u32) -> u32 {
 
 /// Blends the color of `src` over `dst` with alpha `sa` (0–255), ignoring its own alpha.
 ///
+/// `dst` is premultiplied, which an opaque pixel is as it stands: over a translucent window
+/// background the result is as opaque as the two together, and over an opaque pixel opaque.
+///
 /// Red and blue share one multiplication in 16-bit lanes. A lane peaks at 65025 and cannot
 /// overflow with the carry, so results equal per-channel [`div255`].
 #[inline(always)]
@@ -225,10 +228,13 @@ fn mix(dst: u32, src: u32, sa: u32) -> u32 {
     let rb = (src & 0x00ff_00ff) * sa + (dst & 0x00ff_00ff) * da + 0x0080_0080;
     let rb = ((rb + ((rb >> 8) & 0x00ff_00ff)) >> 8) & 0x00ff_00ff;
     let g = div255(((src >> 8) & 0xff) * sa + ((dst >> 8) & 0xff) * da);
-    0xff00_0000 | rb | (g << 8)
+    let a = div255(255 * sa + (dst >> 24) * da);
+    (a << 24) | rb | (g << 8)
 }
 
-/// Moves the opaque `d` toward `s` by weight `a` (1/256 units, 0–256).
+/// Moves `d` toward the opaque color `s` by weight `a` (1/256 units, 0–256), ignoring the alpha
+/// of `s`. An opaque `d` stays opaque; a translucent one, premultiplied, gains opacity with the
+/// weight.
 ///
 /// Red and blue share one multiplication in 16-bit lanes that peak at 65280, so results equal
 /// per-channel arithmetic.
@@ -237,7 +243,23 @@ fn lerp(d: u32, s: u32, a: u32) -> u32 {
     let da = 256 - a;
     let rb = ((d & 0x00ff_00ff) * da + (s & 0x00ff_00ff) * a) >> 8;
     let g = ((d & 0x0000_ff00) * da + (s & 0x0000_ff00) * a) >> 8;
-    0xff00_0000 | (rb & 0x00ff_00ff) | (g & 0x0000_ff00)
+    let alpha = ((d >> 24) * da + 255 * a) >> 8;
+    (alpha << 24) | (rb & 0x00ff_00ff) | (g & 0x0000_ff00)
+}
+
+/// Returns the pixel a window background of `color` (`0xAARRGGBB`) is filled with: the color
+/// itself when opaque, and premultiplied by its alpha when translucent, which makes the canvas
+/// a premultiplied image that shows what is behind the window.
+#[inline]
+pub(crate) fn backdrop(color: u32) -> u32 {
+    let a = color >> 24;
+    if a == 0xff {
+        return color;
+    }
+    let rb = (color & 0x00ff_00ff) * a + 0x0080_0080;
+    let rb = ((rb + ((rb >> 8) & 0x00ff_00ff)) >> 8) & 0x00ff_00ff;
+    let g = div255(((color >> 8) & 0xff) * a);
+    (a << 24) | rb | (g << 8)
 }
 
 /// Recovers a premultiplied pixel from the same content drawn on black and on white.
@@ -605,17 +627,22 @@ impl<'b> StrokeRaster<'b> {
 impl Canvas<'_> {
     /// Fills the canvas, forcing opacity.
     pub(crate) fn fill(&mut self, color: u32) {
+        self.fill_with(color | 0xff00_0000);
+    }
+
+    /// Fills the canvas with the pixel `value` as it stands, such as a [`backdrop`].
+    pub(crate) fn fill_with(&mut self, value: u32) {
         let n = (self.stride * self.height).min(self.px.len());
-        let (color, stride, threads) = (color | 0xff00_0000, self.stride, self.threads);
+        let (stride, threads) = (self.stride, self.threads);
         parallel::bands(&mut self.px[..n], stride, threads, n, |_, band| {
-            band.fill(color);
+            band.fill(value);
         });
     }
 
-    /// Like [`Self::fill`], skipping `covered`.
-    pub(crate) fn fill_except(&mut self, color: u32, covered: Option<Covered>) {
+    /// Like [`Self::fill_with`], skipping `covered`.
+    pub(crate) fn fill_except(&mut self, value: u32, covered: Option<Covered>) {
         let Some(covered) = covered else {
-            return self.fill(color);
+            return self.fill_with(value);
         };
         let all = IRect {
             x0: 0,
@@ -625,7 +652,20 @@ impl Canvas<'_> {
         };
         for y in 0..self.height as i32 {
             for (a, b) in uncovered(all, Some(covered), y) {
-                self.span(y, a, b).fill(color | 0xff00_0000);
+                self.span(y, a, b).fill(value);
+            }
+        }
+    }
+
+    /// Writes the pixel `value` as it stands over `area`, skipping `covered`: a translucent
+    /// [`backdrop`] replaces what was drawn there, where blending it would add to it.
+    pub(crate) fn replace(&mut self, area: IRect, value: u32, covered: Option<Covered>) {
+        let Some(v) = self.visible(area, area) else {
+            return;
+        };
+        for y in v.y0..v.y1 {
+            for (a, b) in uncovered(v, covered, y) {
+                self.span(y, a, b).fill(value);
             }
         }
     }
@@ -635,6 +675,11 @@ impl Canvas<'_> {
     /// Writes in address order: rows between rectangle edges are identical, so one is built and
     /// copied.
     pub(crate) fn fill_layered(&mut self, background: u32, rects: &[(IRect, u32)]) {
+        self.fill_layered_with(background | 0xff00_0000, rects);
+    }
+
+    /// Like [`Self::fill_layered`], with the pixel `background` as it stands.
+    pub(crate) fn fill_layered_with(&mut self, background: u32, rects: &[(IRect, u32)]) {
         let (stride, threads, w) = (self.stride, self.threads, self.width as i32);
         if stride == 0 {
             return;
@@ -651,7 +696,7 @@ impl Canvas<'_> {
                 let from = (y as usize - first) * stride;
                 let to = ((end as usize - first) * stride).min(band.len());
                 let (head, rest) = band[from..to].split_at_mut(stride.min(to - from));
-                head.fill(background | 0xff00_0000);
+                head.fill(background);
                 for &(r, color) in rects {
                     let last = (w as usize).min(head.len());
                     let (a, b) = (r.x0.clamp(0, w) as usize, r.x1.clamp(0, w) as usize);

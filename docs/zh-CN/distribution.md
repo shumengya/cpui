@@ -385,6 +385,7 @@ CPUI 仓库中的 `tools/mobile-gallery/android` 就是这样的工程，用于�
 - 应用进入后台时，窗口和渲染器会被释放。界面状态会保留，回到前台时重建窗口。
 - 只有清单中的 Activity 为 `dev.cpui.CpuiActivity` 时，文字输入才通过系统键盘及其输入法。使用原生 `NativeActivity` 时仍能收到按键事件，但无法输入拼音等需要组字的文字。
 - 字母键盘的联想和自动更正已关闭，与 iOS 相同。
+- 主题的 `background` 的 alpha 小于 1 时，窗口是半透明的，例如透出壁纸的桌面启动器。Activity 的主题须能显示窗口后面的内容（如 `@android:style/Theme.DeviceDefault.Wallpaper.NoTitleBar`），并在 `CpuiActivity` 的子类的 `onCreate` 中调用 `getWindow().setFormat(PixelFormat.RGBA_8888)`。
 - `ui.show_file_dialog` 暂时没有结果。
 
 ### 工具

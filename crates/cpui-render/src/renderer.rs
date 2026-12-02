@@ -7,7 +7,7 @@ use std::sync::Arc;
 use winit::window::Window;
 
 use crate::cache::StrokeCache;
-use crate::draw::canvas::{Canvas, IRect, Scratch, Wall, unblend};
+use crate::draw::canvas::{Canvas, IRect, Scratch, Wall, backdrop, unblend};
 use crate::draw::frame::Pending;
 use crate::parallel;
 use crate::present::{self, Presenter};
@@ -428,6 +428,12 @@ impl Renderer {
         fonts: FontSystem,
     ) -> Result<Renderer, Error> {
         let presenter = Presenter::new(&window).map_err(Error::Surface)?;
+        #[cfg(target_os = "android")]
+        let presenter = {
+            let mut presenter = presenter;
+            presenter.set_translucent(background.argb() >> 24 != 0xff);
+            presenter
+        };
         let scale = window.scale_factor() as f32;
         Ok(Self::with_target(
             Target::Window(window, presenter),
@@ -566,6 +572,10 @@ impl Renderer {
     pub fn set_background(&mut self, background: Color) {
         self.stale |= self.background != background.argb();
         self.background = background.argb();
+        #[cfg(target_os = "android")]
+        if let Target::Window(_, presenter) = &mut self.target {
+            presenter.set_translucent(self.background >> 24 != 0xff);
+        }
         self.gamma = gamma_for(background);
         self.dark = is_dark(background);
     }
@@ -832,7 +842,13 @@ impl Renderer {
                     let mut canvas = canvas.limited(rect);
                     canvas.threads = threads_for(rect.pixels());
                     let fill = tinted(background);
-                    canvas.rect(rect, background | 0xff00_0000, rect, cover, fill);
+                    if fill.is_none() && background >> 24 != 0xff {
+                        // Blending a translucent background over the old pixels would add to
+                        // them: it replaces them.
+                        canvas.replace(rect, backdrop(background), cover);
+                    } else {
+                        canvas.rect(rect, background | 0xff00_0000, rect, cover, fill);
+                    }
                     for &(area, color) in based {
                         canvas.rect(area, color, rect, None, tinted(color));
                     }
@@ -875,9 +891,9 @@ impl Renderer {
                     canvas.wall_layered(wall, k, wall_rects, row);
                 }
             } else if based.is_empty() {
-                canvas.fill_except(background, cover);
+                canvas.fill_except(backdrop(background), cover);
             } else {
-                canvas.fill_layered(background, based);
+                canvas.fill_layered_with(backdrop(background), based);
             }
             let mut frame = Frame {
                 pending: (canvas.threads > 1).then_some(pending),

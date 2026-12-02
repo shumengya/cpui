@@ -3,6 +3,10 @@
 //! The buffer's pixels are the bytes red, green, blue and alpha, with red and blue the other way
 //! round than on the canvas. The frame is drawn as on any canvas and the two are swapped in
 //! place before the buffer is posted, so nothing else in the renderer knows about the order.
+//!
+//! With a translucent background the canvas is a premultiplied image, which is what the window
+//! system composes: the buffer then has an alpha channel, and what is behind the window, such as
+//! the wallpaper under a launcher, shows through.
 
 #![allow(unsafe_code)] // The locked buffer comes as a raw pointer.
 
@@ -18,15 +22,14 @@ use crate::draw::canvas::{Canvas, swap_red_blue};
 use crate::parallel;
 use crate::region::Region;
 
-/// The canvas is opaque, so the window's pixels need no alpha.
-const FORMAT: HardwareBufferFormat = HardwareBufferFormat::R8G8B8X8_UNORM;
-
 pub(crate) struct Presenter {
     window: NativeWindow,
     /// At least 1, in physical pixels.
     width: u32,
     /// At least 1, in physical pixels.
     height: u32,
+    /// The background is translucent: the buffer has an alpha channel.
+    translucent: bool,
 }
 
 impl Presenter {
@@ -45,6 +48,7 @@ impl Presenter {
             window: native,
             width: 0,
             height: 0,
+            translucent: false,
         };
         let size = super::surface_size(window);
         presenter.resize(size.width, size.height, window.scale_factor());
@@ -55,8 +59,28 @@ impl Presenter {
     pub(crate) fn resize(&mut self, width: u32, height: u32, _scale: f64) {
         self.width = width.max(1);
         self.height = height.max(1);
+        self.apply_geometry();
+    }
+
+    /// Whether the buffer has an alpha channel, for a translucent background.
+    pub(crate) fn set_translucent(&mut self, translucent: bool) {
+        if self.translucent != translucent {
+            self.translucent = translucent;
+            self.apply_geometry();
+        }
+    }
+
+    /// An opaque canvas needs no alpha in the window's pixels.
+    fn format(&self) -> HardwareBufferFormat {
+        match self.translucent {
+            true => HardwareBufferFormat::R8G8B8A8_UNORM,
+            false => HardwareBufferFormat::R8G8B8X8_UNORM,
+        }
+    }
+
+    fn apply_geometry(&mut self) {
         let (width, height) = (self.width as i32, self.height as i32);
-        let _ = self.window.set_buffers_geometry(width, height, Some(FORMAT));
+        let _ = self.window.set_buffers_geometry(width, height, Some(self.format()));
     }
 
     pub(crate) fn size(&self) -> (u32, u32) {
@@ -77,7 +101,7 @@ impl Presenter {
         };
         let (width, height, stride) = (buffer.width(), buffer.height(), buffer.stride());
         // A buffer of another format or size is not this canvas: skip the frame.
-        let ours = buffer.format() == FORMAT
+        let ours = buffer.format() == self.format()
             && (width, height) == (self.width as usize, self.height as usize)
             && stride >= width;
         if !ours {

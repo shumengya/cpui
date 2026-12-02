@@ -879,3 +879,40 @@ fn cell_text_stays_in_its_cells() {
         "{left} {right} {middle}"
     );
 }
+
+#[test]
+fn a_translucent_background_is_premultiplied_and_does_not_build_up() {
+    // Black at 30%: what is behind the window shows through, dimmed.
+    let background = Color::hex(0x000000).alpha(0.3);
+    let mut renderer = Renderer::offscreen(40.0, 30.0, 1.0, background).unwrap();
+    let draw = |renderer: &mut Renderer| {
+        renderer.draw(|frame| {
+            frame.rect(Rect::new(10.0, 10.0, 10.0, 10.0), Color::hex(0xffffff));
+            frame.rect(
+                Rect::new(25.0, 10.0, 10.0, 10.0),
+                Color::hex(0xffffff).alpha(0.5),
+            );
+        });
+    };
+    let check = |renderer: &Renderer, when: &str| {
+        let image = renderer.snapshot().unwrap();
+        let at = |x: usize, y: usize| image.pixels[y * image.width as usize + x];
+        assert_eq!(at(2, 2), 0x4d00_0000, "the background, {when}");
+        assert_eq!(at(15, 15), 0xffff_ffff, "an opaque rectangle, {when}");
+        // Half white over the backdrop: more opaque than it, and still not opaque.
+        let half = at(30, 15);
+        assert!((0x4e..0xff).contains(&(half >> 24)), "{half:08x}, {when}");
+        for &p in &image.pixels {
+            let channels = [(p >> 16) & 0xff, (p >> 8) & 0xff, p & 0xff];
+            assert!(channels.iter().all(|&c| c <= p >> 24), "{p:08x}, {when}");
+        }
+    };
+    draw(&mut renderer);
+    check(&renderer, "drawn in full");
+    // Redrawing a part replaces the background there instead of blending it over the last.
+    for _ in 0..4 {
+        renderer.damage_next_frame(Rect::new(0.0, 0.0, 12.0, 12.0));
+        draw(&mut renderer);
+        check(&renderer, "after a partial redraw");
+    }
+}

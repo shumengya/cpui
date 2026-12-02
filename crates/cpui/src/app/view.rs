@@ -843,6 +843,15 @@ impl View {
             self.redraw();
             return wake;
         }
+        // Android reports no refresh rate, and a timer started when a frame ends drifts against
+        // the display: at 120 Hz a fling drew a frame in every fourth refresh. Ask for the next
+        // frame at once instead. This does not spin: taking the next window buffer waits until
+        // the display has shown one.
+        #[cfg(target_os = "android")]
+        if self.animating {
+            self.redraw();
+            return wake;
+        }
         // Without a display link, animate on a timer at the refresh rate. Not while minimized:
         // frames are skipped then, so the timer would only ask for frames that draw nothing.
         if self.animating && !self.minimized && !self.has_frame_clock() {

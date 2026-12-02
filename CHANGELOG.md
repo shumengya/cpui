@@ -32,6 +32,7 @@ All notable changes to CPUI are recorded here. The format follows [Keep a Change
 
 ### Fixed
 
+- On Android, animations and flings keep up with the display. Android reports no refresh rate, so their frames were timed at 60 a second from the end of the last one: on a 120 Hz phone a fling showed about 35 frames a second. Each frame is now asked for as soon as the last is shown, which shows about 95 there.
 - On Android, the back button and the back gesture act as Escape: they close a menu, a dialog or a sheet, and reach the application as `Key::Escape`, to go back a page on. They did nothing.
 - A click on an icon, image, avatar, badge or key cap inside a card or row that is clicked as a whole reaches the container. They took the pointer themselves, so over them the container looked pressed but `children_with_response` never reported the click. They still take it when their own response is read or they have a tooltip.
 - On phones, dialogs, sheets, drawers, menus and other popups stay inside the safe area. They were placed in the whole window: a sheet's title lay under the status bar and its last row under the navigation bar, a dialog was centered in the window rather than in what the keyboard leaves of it, and a menu opened downward under the keyboard. A drawer still reaches the bottom of the window, and ends its content above the inset.

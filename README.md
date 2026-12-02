@@ -78,6 +78,21 @@ An assessment from building an Android launcher on CPUI and running it on a phon
 - **Immediate mode asks for discipline.** The interface may be declared up to three times a frame, so side effects are recorded while declaring and applied after; a widget's position is the one of the last frame; long content has to go through the list, tree or table, which build only what is in view; and a custom-drawn area needs a revision, or it is redrawn every frame.
 - **Young and moving.** It is at 0.1: interfaces still change from one release to the next, there are few widgets from others, and desktop integrations such as system menus, a tray icon and global shortcuts are not there. This fork also differs from upstream, so taking its later work costs a merge.
 
+### How fast a frame has to be
+
+To be smooth, every frame has to be drawn and posted within one refresh of the display, so the refresh period is the hard limit. In practice leave room, and aim for two thirds of it.
+
+| Refresh rate | One refresh (the hard limit) | A safe target (two thirds) | With room to spare (a quarter) |
+|---|---|---|---|
+| 60 Hz | 16.7 ms | 11 ms | 4.2 ms |
+| 100 Hz | 10.0 ms | 6.7 ms | 2.5 ms |
+| 120 Hz | 8.3 ms | 5.5 ms | 2.1 ms |
+| 165 Hz | 6.1 ms | 4.0 ms | 1.5 ms |
+
+The period is 1000 divided by the rate. Two thirds is a rule of thumb from the phone: the launcher's frame of about 5 ms is 60% of a 120 Hz refresh and holds 120 frames a second, while an earlier build at 6.6 ms, 79%, missed refreshes more often. The window system needs part of each refresh for itself, and scheduling is not exact. A quarter is what Winc budgets for a scrolling frame. At 165 Hz the launcher's frame would be 82% of a refresh, which has not been measured.
+
+This is the time to draw a frame, not the delay from a finger to the screen. That delay is set by the system: on the phone at 120 Hz a frame reaches the screen 17 to 19 ms after it is posted, about two refreshes, whether it took 4 ms or 6 ms to draw.
+
 ### Where it fits
 
 It fits:

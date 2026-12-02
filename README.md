@@ -18,6 +18,8 @@
   </p>
 </div>
 
+> **This repository is a fork, developed on its own.** It is based on [CPUI](https://github.com/DEEIX-AI/cpui) by DEEIX-AI and is not the official project. See [About this fork](#about-this-fork).
+
 CPUI is a native UI framework for Rust desktop applications. It renders entirely on the CPU, requires no GPU, and an 800×600 window uses only 27 MB of memory.
 
 <p>
@@ -26,6 +28,21 @@ CPUI is a native UI framework for Rust desktop applications. It renders entirely
 </p>
 
 > **CPUI 0.1 is the first release series.** Support for each platform is listed under [Platforms](#platforms).
+
+## About this fork
+
+This repository is the main line of its own development. Changes are made here first, and it does not follow upstream commit by commit: upstream is fetched from time to time, and what is worth having is merged or reworked here. Where the two differ, this repository keeps its own way.
+
+It started from upstream's `dev` after 0.1.2. What it has that upstream did not at that point comes from building an Android launcher on CPUI and running it on a phone:
+
+- **Android at the display's rate.** Frames are drawn in the window's own buffer and paced to the display. On a 1440×3200, 120 Hz phone a fling in the gallery shows 120 frames a second, where it showed 34 to 39.
+- **Android manners.** The back button acts as Escape, and a list glides after a flick as Android's own lists do.
+- **Safe area.** Dialogs, sheets, drawers and menus stay clear of the system bars and the keyboard.
+- **Lists.** Rows of different heights, a row put at the top of its list, and scrolling by a distance while something is dragged.
+- **Clicks on decoration.** A click on an icon, image or avatar inside a clickable card reaches the card.
+- **Images.** A frame of mostly opaque images, such as icons, draws about 2.6 times faster.
+
+Each is described in the [changelog](CHANGELOG.md). The code keeps upstream's [license](#license). The CPUI name and logo belong to the upstream project and are not licensed with the code: see [`TRADEMARKS.md`](TRADEMARKS.md), under which a fork that is distributed needs a name of its own.
 
 ## Features
 

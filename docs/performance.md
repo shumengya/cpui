@@ -41,6 +41,22 @@ Items that need a real window are measured on macOS:
 Window measurements are valid only when the window stays in front and receives no pointer or
 keyboard input during startup. The benchmark flags runs that were disturbed or covered.
 
+## On a phone
+
+The gallery on a Redmi K60 Pro: Android 14, 1440×3200 at 3.5× scale, 120 Hz. The frames are those
+`dumpsys SurfaceFlinger --latency` reports as shown on the screen, and the memory is the PSS from
+`dumpsys meminfo`. These are measurements of one device, not budgets.
+
+| | Measured |
+|---|---|
+| Frames shown while the page flings | 120 a second, none missed |
+| Frames shown while a finger drags the page | 120 a second, none missed |
+| Frames presented in 3 idle seconds | 0 |
+| CPU time in 3 idle seconds | 0 ms |
+| Memory after scrolling, idle | 26 MB |
+
+Every frame that scrolls is drawn in full, 4.6 million pixels, straight into the window's buffer.
+
 ## Where the memory goes
 
 An AppKit program that only opens a system window and draws nothing uses 19 MB. An idle 800×600

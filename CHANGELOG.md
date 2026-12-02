@@ -6,6 +6,7 @@ All notable changes to CPUI are recorded here. The format follows [Keep a Change
 
 ### Added
 
+- `CpuiActivity.setLetterInput`, on Android, makes text inputs take letters as they are typed, on a Latin keyboard that commits each letter at once, for a search field that filters with every key.
 - On Android, a theme `background` with an alpha below 1 makes the window translucent, so that what is behind it shows through, as the wallpaper does under a launcher. The canvas is then a premultiplied image, and redrawing a part replaces the background there rather than adding to it. Elsewhere the window stays opaque.
 - `List::row_heights`, for lists whose rows differ in height, such as a heading above each group of items. `Ui::scroll_row_to_top` puts a row at the top of its list, for a jump to a section, where `Ui::scroll_to_row` scrolls only as far as shows it, and `List::scroll_by` scrolls a list by a distance, to scroll while something is dragged near an edge.
 - `Ui::focus_window` brings a window to the front, `Ui::request_attention` asks for the user's attention with a bouncing Dock icon or a flashing taskbar button, and `Ui::set_badge` shows a count on the application's icon. (#77)

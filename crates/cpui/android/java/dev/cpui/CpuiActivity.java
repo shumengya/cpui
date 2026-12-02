@@ -29,4 +29,17 @@ public class CpuiActivity extends NativeActivity {
     public void restartTextInput() {
         runOnUiThread(() -> input.restart());
     }
+
+    /**
+     * Sets whether text inputs take letters as they are typed: the input method shows a Latin
+     * keyboard and commits each letter at once, instead of composing words. For a search field
+     * that filters by pinyin or initials with every key. Off by default; takes effect at once,
+     * also for an input that has the focus. An application calls it through JNI.
+     */
+    public void setLetterInput(boolean letters) {
+        runOnUiThread(() -> {
+            input.letters = letters;
+            input.restart();
+        });
+    }
 }

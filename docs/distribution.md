@@ -463,6 +463,9 @@ Differences from the desktop:
   the wallpaper, for example. The activity's theme must show what is behind it, such as
   `@android:style/Theme.DeviceDefault.Wallpaper.NoTitleBar`, and a subclass of `CpuiActivity`
   must call `getWindow().setFormat(PixelFormat.RGBA_8888)` in `onCreate`.
+- `CpuiActivity.setLetterInput(true)`, called through JNI, makes text inputs take letters as
+  they are typed: a Latin keyboard that commits each letter at once, for a search field that
+  filters by pinyin with every key.
 - `ui.show_file_dialog` has no result yet.
 
 ### Tools

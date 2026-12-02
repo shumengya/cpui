@@ -12,6 +12,8 @@ final class CpuiInputView extends View {
     final InputMethodManager imm;
     /** CPUI 的输入框有焦点。 */
     boolean active;
+    /** 输入框只收字母，见 {@link CpuiActivity#setLetterInput}。 */
+    boolean letters;
     private CpuiInputConnection connection;
 
     CpuiInputView(Context context) {
@@ -32,6 +34,10 @@ final class CpuiInputView extends View {
             return null;
         }
         info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        if (letters) {
+            // “可见的密码”这一类型让输入法切到英文键盘、每按一个字母立刻提交，不先组字。
+            info.inputType |= InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD;
+        }
         info.imeOptions = EditorInfo.IME_ACTION_DONE
                 | EditorInfo.IME_FLAG_NO_FULLSCREEN
                 | EditorInfo.IME_FLAG_NO_EXTRACT_UI;

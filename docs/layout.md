@@ -399,7 +399,9 @@ these methods after all other style methods. The pointer over a widget inside th
 counts as over the container.
 
 For a card or row that is clicked as a whole, use `children_with_response`, which also returns
-the container's `Response`. A click on a widget inside goes to that widget.
+the container's `Response`. A click on a widget inside goes to that widget. Text, icons, images,
+avatars, badges and key caps are decoration: a click on one goes to the container, unless its own
+response is read or it has a tooltip.
 
 ```rust
 use cpui::Ui;

@@ -226,6 +226,9 @@ pub struct Ui<'a> {
     popover: Option<Id>,
     /// The element being placed has a tooltip.
     tooltip_pending: bool,
+    /// Nothing reads the response of the element being placed: decoration, such as an icon or
+    /// an image, then leaves the pointer to what is around it.
+    pub(crate) unread: bool,
     /// A menu item was chosen, closing its popover.
     chosen: bool,
     /// The group the avatars being declared are in.
@@ -251,6 +254,7 @@ impl<'a> Ui<'a> {
             form: None,
             popover: None,
             tooltip_pending: false,
+            unread: false,
             chosen: false,
             avatars: None,
             menu_icons: (false, false),

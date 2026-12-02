@@ -39,6 +39,7 @@ mod nesting;
 mod number;
 mod parallel;
 mod partial;
+mod passive;
 mod password;
 mod png;
 mod popups;

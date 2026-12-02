@@ -744,7 +744,7 @@ impl<'u, 'a, W: Widget> Element<'u, 'a, W> {
     /// # });
     /// ```
     pub fn response(mut self) -> Response {
-        self.place()
+        self.place(true)
     }
 
     /// Places the widget and returns whether it was clicked this frame.
@@ -859,10 +859,12 @@ impl<'u, 'a, W: Widget> Element<'u, 'a, W> {
         self.response().submitted
     }
 
-    fn place(&mut self) -> Response {
+    /// Places the widget. `read` is whether its response is used: by the caller, or by a tooltip.
+    fn place(&mut self, read: bool) -> Response {
         let widget = self.widget.take().expect("an element is placed once");
-        let outer = (self.ui.disabled, self.ui.tooltip_pending);
+        let outer = (self.ui.disabled, self.ui.tooltip_pending, self.ui.unread);
         self.ui.disabled |= self.disabled;
+        self.ui.unread = !read;
         // A widget's inner elements may carry its tooltip, as an icon-only button in a custom
         // widget does.
         self.ui.tooltip_pending |= self.tooltip.is_some();
@@ -874,7 +876,7 @@ impl<'u, 'a, W: Widget> Element<'u, 'a, W> {
         } else {
             widget.show(self.ui)
         };
-        (self.ui.disabled, self.ui.tooltip_pending) = outer;
+        (self.ui.disabled, self.ui.tooltip_pending, self.ui.unread) = outer;
         // The first node is the widget's box in the container, so layout settings go there.
         if let Some(node) = self.ui.ctx.tree.nodes.get_mut(first) {
             if self.align_self.is_some() {
@@ -944,7 +946,7 @@ impl<W: Widget> Element<'_, '_, W> {
 impl<W: Widget> Drop for Element<'_, '_, W> {
     fn drop(&mut self) {
         if self.widget.is_some() && !std::thread::panicking() {
-            self.place();
+            self.place(self.tooltip.is_some());
         }
     }
 }

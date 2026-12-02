@@ -886,6 +886,9 @@ fn named_key(key: NamedKey) -> Option<Key> {
         NamedKey::Tab => Key::Tab,
         NamedKey::Space => Key::Space,
         NamedKey::Escape => Key::Escape,
+        // Android's back button and back gesture: they close a menu or a dialog as Escape does,
+        // and an application can go back a page on it.
+        NamedKey::BrowserBack if cfg!(target_os = "android") => Key::Escape,
         NamedKey::PageUp => Key::PageUp,
         NamedKey::PageDown => Key::PageDown,
         NamedKey::F1 => Key::F1,

@@ -2,9 +2,11 @@
 
 use crate::common;
 
+use std::time::{Duration, Instant};
+
 use common::Driver;
 use cpui::accesskit::Role;
-use cpui::{App, Key, Side, Style, Ui};
+use cpui::{App, Context, Key, Offscreen, Side, Style, Theme, Ui};
 
 struct Page(Side);
 
@@ -116,4 +118,47 @@ fn closing_returns_focus_to_the_button_that_opened_it() {
     d.key(Key::Escape);
     d.frame();
     assert_eq!(focused(&d), d.id(Role::Button, "Open"), "Escape");
+}
+
+/// Halfway in, the panel is its own color: it slides in opaque rather than fading in too.
+#[test]
+fn a_sheet_slides_in_without_fading() {
+    let mut target = Offscreen::new(600.0, 400.0, 1.0).unwrap();
+    let mut app = Page(Side::Right);
+    let mut ctx = Context::new(Theme::dark());
+    let (start, mut ms) = (Instant::now(), 0);
+    let mut frame = |ctx: &mut Context, target: &mut Offscreen, app: &mut Page| {
+        ms += 16;
+        ctx.input.time = Some(start + Duration::from_millis(ms));
+        ctx.frame(target, app);
+    };
+    frame(&mut ctx, &mut target, &mut app);
+    let nodes = ctx.accessibility().nodes;
+    let open = nodes.iter().find(|(_, n)| n.label() == Some("Open")).unwrap();
+    ctx.input.pointer = Some(common::center(&open.1));
+    ctx.input.pressed = true;
+    frame(&mut ctx, &mut target, &mut app);
+    ctx.input.released = true;
+    frame(&mut ctx, &mut target, &mut app);
+    ctx.input.pointer = None;
+
+    // At rest the sheet's left edge is 600 − 200 − 8 from the window's.
+    let left = |ctx: &Context| {
+        let nodes = ctx.accessibility().nodes;
+        let dialog = nodes.iter().find(|(_, n)| n.role() == Role::Dialog)?;
+        Some(dialog.1.bounds()?.x0 as f32)
+    };
+    let mut sliding = None;
+    for _ in 0..20 {
+        frame(&mut ctx, &mut target, &mut app);
+        if let Some(x) = left(&ctx).filter(|&x| x < 560.0) {
+            sliding = Some(x);
+            break;
+        }
+    }
+    let x = sliding.expect("the sheet did not come in");
+    assert!(x > 393.0, "the sheet is already at rest, at {x}");
+    let snapshot = target.snapshot();
+    let pixel = snapshot.pixels[200 * snapshot.width as usize + x as usize + 20];
+    assert_eq!(pixel, 0xff1f_1f23, "the panel is {pixel:08x}");
 }

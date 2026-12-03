@@ -514,14 +514,15 @@ impl<'a> Ui<'a> {
     }
 
     /// The panel of a sheet `size` deep along `side` of the window, sliding in from that edge
-    /// with `shown`.
+    /// with `shown`. It stays opaque: a translucent panel as tall or wide as the window blends
+    /// every pixel of it into what is under it, each frame of the slide.
     fn sheet_panel(&self, side: Side, size: f32, shown: f32) -> (Place, Style, Option<f32>) {
         let t = self.ctx.theme;
         let (width, height) = self.safe_size();
         let insets = self.ctx.insets;
         let away = 1.0 - shown;
         let style = self.panel_style(t.spacing * 2.5).gap(t.spacing * 2.0);
-        let style = style.shadow(40, 8, self.modal_shadow()).opacity(shown.min(1.0));
+        let style = style.shadow(40, 8, self.modal_shadow());
         // A card floating a little off the edges of the safe area, which slides in from beyond
         // its own edge of the window.
         let gap = SHEET_GAP;

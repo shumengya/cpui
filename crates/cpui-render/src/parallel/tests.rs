@@ -18,6 +18,17 @@ fn bands_cover_every_row_exactly_once() {
 }
 
 #[test]
+fn large_buffers_split_into_more_bands_than_threads() {
+    let (stride, rows) = (1 << 11, 2000);
+    let mut px = vec![0u32; stride * rows];
+    let count = AtomicUsize::new(0);
+    bands(&mut px, stride, 4, 4 * MIN_BAND_PIXELS, |_, _| {
+        count.fetch_add(1, Ordering::Relaxed);
+    });
+    assert_eq!(count.into_inner(), 4 * BANDS_PER_THREAD);
+}
+
+#[test]
 fn small_buffers_run_on_the_caller() {
     let caller = std::thread::current().id();
     let mut px = vec![0u32; 4096];

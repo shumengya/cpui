@@ -636,7 +636,8 @@ impl Renderer {
         self.wallpaper.as_ref()
     }
 
-    /// Draws with `threads` threads: 1 disables parallelism, 0 (default) decides by area.
+    /// Sets how many threads' worth of work a large redraw is split for: 1 disables parallelism,
+    /// 0 (default) decides by area. The pool's threads share the work.
     #[doc(hidden)]
     #[must_use]
     pub fn with_threads(mut self, threads: usize) -> Renderer {

@@ -10,8 +10,12 @@ use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 /// Maximum threads, including the caller.
 const MAX_THREADS: usize = 4;
 
-/// Minimum work per band, in overwritten pixels.
+/// Minimum work per thread, in overwritten pixels.
 const MIN_BAND_PIXELS: usize = 1 << 20;
+
+/// Bands per thread. Threads claim bands as they finish them, so where cores differ in speed, as
+/// on phones, the fast ones take more instead of waiting for the slow ones.
+const BANDS_PER_THREAD: usize = 8;
 
 /// Helper stack size in bytes; helpers only run pixel loops.
 const STACK_SIZE: usize = 256 << 10;
@@ -186,11 +190,11 @@ fn run(count: usize, f: &(dyn Fn(usize) + Sync)) {
     }
 }
 
-/// Splits `px`, rows of `stride` pixels, into at most `threads` row bands and calls
-/// `f(first_row, band)` for each.
+/// Splits `px`, rows of `stride` pixels, into row bands and calls `f(first_row, band)` for each.
 ///
-/// `work` is in overwritten pixels and limits the band count to `work / MIN_BAND_PIXELS`. A
-/// single band runs on the caller.
+/// `work` is in overwritten pixels. With at least `MIN_BAND_PIXELS` of it for each of two or more
+/// of `threads`, there are [`BANDS_PER_THREAD`] bands for each such thread, which the pool's
+/// threads share; otherwise a single band runs on the caller.
 pub(crate) fn bands(
     px: &mut [u32],
     stride: usize,
@@ -210,10 +214,11 @@ pub(crate) fn bands(
     }
 
     let rows = px.len().checked_div(stride).unwrap_or(0);
-    let count = threads.min(work / MIN_BAND_PIXELS).min(rows);
-    if count <= 1 {
+    let threads = threads.min(work / MIN_BAND_PIXELS).min(rows);
+    if threads <= 1 {
         return f(0, px);
     }
+    let count = (threads * BANDS_PER_THREAD).min(rows);
     let per = rows.div_ceil(count);
     let (base, len) = (Base(px.as_mut_ptr()), px.len());
     run(count, &|index| {

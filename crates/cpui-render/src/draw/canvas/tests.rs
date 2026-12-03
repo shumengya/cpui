@@ -209,6 +209,23 @@ fn per_corner_radii_and_shadow() {
 }
 
 #[test]
+fn rounded_rects_and_shadows_are_the_same_drawn_on_several_threads() {
+    // Large enough to be split into bands; translucent so that each pixel blends.
+    let (w, h) = (1200, 1000);
+    let draw = |threads: usize| {
+        let mut px = vec![0xff20_4060u32; w * h];
+        let mut c = canvas(&mut px, w, h);
+        c.threads = threads;
+        let card = IRect::new(100, 80, 900, 800);
+        let skip = Some(Covered::new(card, 40.0));
+        c.shadow(card, 40.0, 60.0, 0x8000_0000, ALL, skip);
+        c.rounded_rect(card, [40.0, 10.0, 0.0, 80.0], 0xa0ee_eeee, ALL, None, None);
+        px
+    };
+    assert_eq!(draw(4), draw(1));
+}
+
+#[test]
 fn skipping_what_an_opaque_card_covers_changes_nothing_you_can_see() {
     // Skipping covered pixels does not change the result.
     let draw = |covered: bool| {

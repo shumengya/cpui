@@ -784,46 +784,57 @@ impl Canvas<'_> {
         let opaque = color >> 24 == 0xff;
         // Only the corners need distances to an arc.
         let r_max = radii.iter().copied().fold(0.0, f32::max).ceil() as i32;
+        let (stride, threads) = (self.stride, self.threads);
+        let work = v.pixels() * if opaque { 1 } else { BLEND_COST };
 
-        for y in v.y0..v.y1 {
-            let py = y as f32 + 0.5;
-            let (solid0, solid1) = if y >= area.y0 + r_max && y < area.y1 - r_max {
-                (i32::MIN, i32::MAX)
-            } else {
-                (area.x0 + r_max, area.x1 - r_max)
-            };
+        parallel::bands(
+            self.lines(v.y0, v.y1),
+            stride,
+            threads,
+            work,
+            |first, band| {
+                for (i, line) in band.chunks_mut(stride).enumerate() {
+                    let y = v.y0 + (first + i) as i32;
+                    let py = y as f32 + 0.5;
+                    let (solid0, solid1) = if y >= area.y0 + r_max && y < area.y1 - r_max {
+                        (i32::MIN, i32::MAX)
+                    } else {
+                        (area.x0 + r_max, area.x1 - r_max)
+                    };
 
-            for (a, b) in uncovered(v, covered, y) {
-                // Left corner, solid middle (possibly empty), right corner.
-                let mid0 = solid0.clamp(a, b);
-                let mid1 = solid1.clamp(mid0, b);
-                let row = self.span(y, a, b);
-                let (left, rest) = row.split_at_mut((mid0 - a) as usize);
-                let (mid, right) = rest.split_at_mut((mid1 - mid0) as usize);
+                    for (a, b) in uncovered(v, covered, y) {
+                        // Left corner, solid middle (possibly empty), right corner.
+                        let mid0 = solid0.clamp(a, b);
+                        let mid1 = solid1.clamp(mid0, b);
+                        let row = &mut line[a as usize..b as usize];
+                        let (left, rest) = row.split_at_mut((mid0 - a) as usize);
+                        let (mid, right) = rest.split_at_mut((mid1 - mid0) as usize);
 
-                if let Some(tint) = tint {
-                    tint.write(y, mid0, mid);
-                } else if opaque {
-                    mid.fill(color);
-                } else {
-                    wide::mix_span(mid, color, color >> 24);
-                }
+                        if let Some(tint) = tint {
+                            tint.write(y, mid0, mid);
+                        } else if opaque {
+                            mid.fill(color);
+                        } else {
+                            wide::mix_span(mid, color, color >> 24);
+                        }
 
-                for (start, part) in [(a, left), (mid1, right)] {
-                    for (i, p) in part.iter_mut().enumerate() {
-                        let px = (start + i as i32) as f32 + 0.5;
-                        let r = corner_radius(radii, px < center.0, py < center.1);
-                        let d = rounded_distance(area, r, px, py);
-                        let cov = ((0.5 - d).clamp(0.0, 1.0) * 255.0) as u32;
+                        for (start, part) in [(a, left), (mid1, right)] {
+                            for (i, p) in part.iter_mut().enumerate() {
+                                let px = (start + i as i32) as f32 + 0.5;
+                                let r = corner_radius(radii, px < center.0, py < center.1);
+                                let d = rounded_distance(area, r, px, py);
+                                let cov = ((0.5 - d).clamp(0.0, 1.0) * 255.0) as u32;
 
-                        if cov > 0 {
-                            let color = tint.map_or(color, |t| t.at(start + i as i32, y));
-                            *p = blend(*p, color, cov);
+                                if cov > 0 {
+                                    let color = tint.map_or(color, |t| t.at(start + i as i32, y));
+                                    *p = blend(*p, color, cov);
+                                }
+                            }
                         }
                     }
                 }
-            }
-        }
+            },
+        );
     }
 
     /// Fills outside the corner arcs with `color`, rounding content drawn square; `tint` as in
@@ -897,22 +908,36 @@ impl Canvas<'_> {
         };
         let r = radius.min(area.max_radius()).max(0.0);
         let alpha = ((color >> 24) & 0xff) as f32;
+        let (stride, threads) = (self.stride, self.threads);
+        let work = v.pixels() * BLEND_COST;
 
-        // No per-pixel branch, to allow vectorizing; [`mix`] with alpha 0 changes nothing.
-        for y in v.y0..v.y1 {
-            let py = y as f32 + 0.5;
+        parallel::bands(
+            self.lines(v.y0, v.y1),
+            stride,
+            threads,
+            work,
+            |first, band| {
+                for (i, line) in band.chunks_mut(stride).enumerate() {
+                    let y = v.y0 + (first + i) as i32;
+                    let py = y as f32 + 0.5;
 
-            for (start, end) in uncovered(v, covered, y) {
-                for (i, p) in self.span(y, start, end).iter_mut().enumerate() {
-                    let d = rounded_distance(area, r, (start + i as i32) as f32 + 0.5, py);
+                    // No per-pixel branch, to allow vectorizing; [`mix`] with alpha 0 changes
+                    // nothing.
+                    for (start, end) in uncovered(v, covered, y) {
+                        let row = &mut line[start as usize..end as usize];
+                        for (i, p) in row.iter_mut().enumerate() {
+                            let px = (start + i as i32) as f32 + 0.5;
+                            let d = rounded_distance(area, r, px, py);
 
-                    // Smoothstep: half strength at the edge.
-                    let u = ((d / blur + 1.0) / 2.0).clamp(0.0, 1.0);
-                    let a = (alpha * (1.0 - u * u * (3.0 - 2.0 * u))) as u32;
-                    *p = mix(*p, color, a);
+                            // Smoothstep: half strength at the edge.
+                            let u = ((d / blur + 1.0) / 2.0).clamp(0.0, 1.0);
+                            let a = (alpha * (1.0 - u * u * (3.0 - 2.0 * u))) as u32;
+                            *p = mix(*p, color, a);
+                        }
+                    }
                 }
-            }
-        }
+            },
+        );
     }
 
     /// Strokes `shapes`; coordinates and `width` are logical pixels.
